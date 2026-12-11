@@ -1,3 +1,4 @@
+YAML
 
 name: Build Floating AI APK
 
@@ -12,14 +13,13 @@ permissions:
 
 jobs:
   build:
-    name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Java JDK 17
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -27,71 +27,47 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Check ZIP file
-        shell: bash
+      - name: Install Android packages
         run: |
-          if [ ! -f "RizzFloatingAI-HP-build.zip" ]; then
-            echo "ERROR: RizzFloatingAI-HP-build.zip tidak ditemukan!"
-            echo "Pastikan ZIP ada di halaman utama repository."
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Check project ZIP
+        run: |
+          test -f RizzFloatingAI-HP-build.zip || {
+            echo "ZIP proyek tidak ditemukan"
             exit 1
-          fi
+          }
 
-      - name: Extract Android project
-        shell: bash
+      - name: Extract project
         run: |
-          rm -rf source
           mkdir -p source
-          unzip -q RizzFloatingAI-HP-build.zip -d source
+          unzip -oq RizzFloatingAI-HP-build.zip -d source
 
-          echo "Isi folder proyek:"
-          find source -maxdepth 3 -type f | head -100
-
-      - name: Find Gradle project
-        shell: bash
+      - name: Locate Gradle
         run: |
           GRADLEW=$(find source -type f -name gradlew | head -n 1)
 
           if [ -z "$GRADLEW" ]; then
-            echo "ERROR: gradlew tidak ditemukan!"
+            echo "gradlew tidak ditemukan dalam ZIP"
             exit 1
           fi
 
-          PROJECT_DIR=$(dirname "$GRADLEW")
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-
+          echo "PROJECT_DIR=$(dirname "$GRADLEW")" >> "$GITHUB_ENV"
           chmod +x "$GRADLEW"
 
-          echo "Proyek ditemukan: $PROJECT_DIR"
-
-      - name: Build Debug APK
-        shell: bash
+      - name: Build APK
         run: |
           cd "$PROJECT_DIR"
+          ./gradlew --no-daemon assembleDebug
 
-          ./gradlew --no-daemon --stacktrace assembleDebug
-
-      - name: Find APK
-        id: apk
-        shell: bash
-        run: |
-          APK=$(find "$PROJECT_DIR" -type f \
-            -path "*/build/outputs/apk/debug/*.apk" | head -n 1)
-
-          if [ -z "$APK" ]; then
-            echo "ERROR: APK tidak ditemukan!"
-            exit 1
-          fi
-
-          echo "APK_PATH=$APK" >> "$GITHUB_OUTPUT"
-          echo "APK berhasil dibuat: $APK"
-
-      - name: Upload Floating AI APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: FloatingAI-APK
-          path: ${{ steps.apk.outputs.APK_PATH }}
+          path: source/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
